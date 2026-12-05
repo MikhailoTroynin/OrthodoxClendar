@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main, claude/loving-maxwell-nu8epu]
+    branches: [main, claude/loving-maxwell-nu8epu, claude/jolly-noether-qm2nq8]
   workflow_dispatch:
 
 jobs:
@@ -22,13 +22,40 @@ jobs:
       # ABI splits, R8 і shrinkResources налаштовуються в app.json
       # (expo-build-properties + plugins/withAndroidAbiSplits.js).
       - run: npx expo prebuild --platform android --no-install
+      # Release-підпис для Google Play (plugins/withAndroidReleaseSigning.js).
+      # Секрети репозиторію: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+      # ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD. Без них збірка підписується debug-ключем.
+      # versionCode = номер запуску workflow, тож він зростає з кожною збіркою.
+      - name: Release signing and versionCode
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          echo "ANDROID_VERSION_CODE=${{ github.run_number }}" >> "$GITHUB_ENV"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            ks="$RUNNER_TEMP/upload-keystore.jks"
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$ks"
+            echo "ANDROID_KEYSTORE_FILE=$ks" >> "$GITHUB_ENV"
+            echo "Підпис: власний ключ (upload key), versionCode ${{ github.run_number }}" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 не задано — AAB підписано debug-ключем, Google Play його не прийме"
+            echo "Підпис: **debug-ключ** (секрет ANDROID_KEYSTORE_BASE64 не задано) — для Google Play не годиться" >> "$GITHUB_STEP_SUMMARY"
+          fi
       # APK і AAB — окремими запусками Gradle: для APK плагін вмикає ABI splits,
       # для AAB — ndk.abiFilters (AGP не дозволяє їх разом). Другий запуск бере
       # JS-бандл, нативний код і R8 з першого.
       - name: Build release APKs (one per ABI)
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon
       - name: Build release AAB
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         working-directory: android
         run: ./gradlew bundleRelease --no-daemon
       - name: Collect outputs

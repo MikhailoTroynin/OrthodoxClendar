@@ -111,9 +111,15 @@ src/screens/             вкладки та екрани-накладки
   (`enableShrinkResourcesInReleaseBuilds`) і keep-правила R8 для expo-notifications, expo-speech, react-native-svg, async-storage;
 - `plugins/withAndroidAbiSplits.js` — збирає лише `arm64-v8a` і `armeabi-v7a`: для APK вмикає ABI splits (окремий APK на ABI), для AAB — `ndk.abiFilters`. AGP не дозволяє їх разом, тому `assemble*` і `bundle*` запускаються окремо.
 
+- `expo-build-properties` також задає `compileSdkVersion`/`targetSdkVersion` 36 (Android 16): з 31 серпня 2026 Google Play приймає лише такі нові застосунки й оновлення;
+- `plugins/withAndroidReleaseSigning.js` — release-підпис власним ключем і `versionCode` зі змінних середовища (`ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `ANDROID_VERSION_CODE`).
+
 Артефакти запуску: `orthodox-calendar-<версія>-apk-arm64-v8a` (сучасні телефони — ставити його),
-`…-apk-armeabi-v7a` (старі 32-бітні телефони) і `…-aab` (для Google Play). Поки release-підпису немає,
-APK і AAB підписано debug-ключем із шаблону Expo: APK ставляться напряму, але для Google Play AAB треба підписати власним ключем.
+`…-apk-armeabi-v7a` (старі 32-бітні телефони) і `…-aab` (для Google Play). `versionCode` дорівнює номеру запуску workflow,
+тож зростає з кожною збіркою. Підпис: якщо в репозиторії задано секрети `ANDROID_KEYSTORE_BASE64` (keystore у base64),
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` (Settings → Secrets and variables → Actions),
+APK і AAB підписуються цим ключем (upload key для Google Play з Play App Signing); без них — debug-ключем із шаблону Expo
+(APK ставляться напряму, але Google Play такий AAB не прийме).
 
 ## Рецензування на GitHub Pages (вхід і коментарі)
 
