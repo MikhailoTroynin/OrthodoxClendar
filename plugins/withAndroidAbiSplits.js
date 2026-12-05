@@ -1,13 +1,18 @@
-// Expo config plugin: окремі release-APK під кожен ABI (ABI splits).
+// Expo config plugin: окремі release-APK під кожен ABI (ABI splits) і AAB без x86.
 //
 // Що робить під час `npx expo prebuild`:
 //  1. gradle.properties → reactNativeArchitectures=<abis>
-//     (власний C++-код збирається лише під ці ABI; x86/x86_64 не потрапляють
-//     ні в APK, ні в AAB).
-//  2. android/app/build.gradle → блок `android { splits { abi { … } } }`,
-//     тож `assembleRelease` видає окремий APK на кожен ABI:
-//     app-arm64-v8a-release.apk, app-armeabi-v7a-release.apk.
-//     На `bundleRelease` (AAB) splits не впливають: Google Play сам ріже AAB по ABI.
+//     (власний C++-код збирається лише під ці ABI).
+//  2. android/app/build.gradle → блок наприкінці файлу, який залежно від запитаної задачі:
+//     - `assemble…` (APK): вмикає splits.abi → окремий APK на кожен ABI
+//       (app-arm64-v8a-release.apk, app-armeabi-v7a-release.apk);
+//     - `bundle…` (AAB): ставить ndk.abiFilters, бо готові .so з AAR (react-android,
+//       hermes-android, fbjni, fresco) містять усі чотири ABI і без фільтра x86/x86_64
+//       потрапили б в AAB. `jniLibs.excludes` тут не допомагає: RN-плагін задає для цих
+//       бібліотек pickFirst, і він має пріоритет.
+//     AGP не дозволяє одночасно splits.abi і ndk.abiFilters, тому APK і AAB треба
+//     збирати окремими запусками Gradle: `./gradlew assembleRelease`, потім
+//     `./gradlew bundleRelease` (спільні задачі другий раз беруться з кешу).
 //
 // Параметри: ["./plugins/withAndroidAbiSplits", { "abis": [...], "universalApk": false }]
 const { withAppBuildGradle, withGradleProperties } = require('expo/config-plugins');
@@ -18,16 +23,30 @@ const MARKER_START = '// @generated begin withAndroidAbiSplits';
 const MARKER_END = '// @generated end withAndroidAbiSplits';
 
 function splitsBlock(abis, universalApk) {
-  const include = abis.map((a) => `"${a}"`).join(', ');
+  const list = abis.map((a) => `"${a}"`).join(', ');
   return [
     MARKER_START,
+    'def abiSplitsTasks = gradle.startParameter.taskNames.collect { it.toLowerCase() }',
+    'def abiSplitsForBundle = abiSplitsTasks.any { it.contains("bundle") }',
+    'if (abiSplitsForBundle && abiSplitsTasks.any { it.contains("assemble") }) {',
+    '    throw new GradleException("withAndroidAbiSplits: run assemble* and bundle* in separate Gradle invocations " +',
+    '        "(AGP does not allow ABI splits together with ndk.abiFilters)")',
+    '}',
     'android {',
-    '    splits {',
-    '        abi {',
-    '            enable true',
-    '            reset()',
-    `            include ${include}`,
-    `            universalApk ${universalApk ? 'true' : 'false'}`,
+    '    if (abiSplitsForBundle) {',
+    '        defaultConfig {',
+    '            ndk {',
+    `                abiFilters ${list}`,
+    '            }',
+    '        }',
+    '    } else {',
+    '        splits {',
+    '            abi {',
+    '                enable true',
+    '                reset()',
+    `                include ${list}`,
+    `                universalApk ${universalApk ? 'true' : 'false'}`,
+    '            }',
     '        }',
     '    }',
     '}',
