@@ -60,17 +60,21 @@ def chapter(src):
     if m: ch['h'] = clean(m.group(1))[0]
     x = {}
     nt = {}
-    exp = 1
+    vs = []
     for cls, head, body in VERSE.findall(s):
         if 'slava' in cls: continue  # «Слава…» — поділ кафизми, не текст Писання
         num = int(re.search(r'id="[a-z0-9-]+-ua-\d+:(\d+)"', head).group(1))
         txt, notes = clean(body)
-        ch['v'].append(txt if num == exp else [num, txt])
-        exp = num + 1
+        vs.append((num, txt))
         t = re.search(r'title="([^"]*)"', head)
         refs = [f'{IDX[sl]}.{c}.{v}{e or ""}' for sl, c, v, e in REF.findall(html.unescape(t.group(1)))] if t else []
         if refs: x[num] = '|'.join(refs)
         if notes: nt[num] = notes
+    # На сайті кілька віршів стоять не на своєму місці (Вих. 39:32, Есф. 9:31–32): впорядковуємо за номером.
+    exp = 1
+    for num, txt in sorted(vs, key=lambda p: p[0]):
+        ch['v'].append(txt if num == exp else [num, txt])
+        exp = num + 1
     if x: ch['x'] = x
     if nt: ch['n'] = nt
     return ch

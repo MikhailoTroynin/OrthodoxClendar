@@ -6,7 +6,7 @@ import { TopBar } from '../components/Chrome';
 import { DayPager } from '../components/DayPager';
 import { RefText } from '../components/Scripture';
 import { dayInfo, fastKind, fmtDate, julianOf, sameDay, toKey, weekOf, weekdayIdx, weekdayName } from '../lib/calendar';
-import { feofanL, useLazy } from '../lib/lazy';
+import { feofanL, prayersL, useLazy } from '../lib/lazy';
 import { prayersFor } from '../lib/saintPrayers';
 import { useStore } from '../store';
 import { FONT, RADIUS } from '../theme';
@@ -168,6 +168,8 @@ function DayPage({ d }: { d: Date }) {
 function Memory({ text, match, style, icon = 16 }: { text: string; match: string; style: TextStyle; icon?: number }) {
   const { p, t, lang, push } = useStore();
   const [open, setOpen] = useState(false);
+  // Молитвослов довантажується після першого екрана; посилання на молитви з'являються, щойно він готовий.
+  useLazy(prayersL);
   const prs = prayersFor(match);
   if (!prs.length) return <Text style={style}>{text}</Text>;
   const one = prs.length === 1;

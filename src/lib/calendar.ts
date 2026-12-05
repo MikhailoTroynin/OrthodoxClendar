@@ -68,12 +68,28 @@ const oldIndex = (year: number) => {
   return idx;
 };
 
+const ORDINARY = 'Звичайне';
 /** Мітки читань, що залежать від дня тижня й Пасхалії, а не від числа місяця. */
-const isCycleLabel = (l: string) => l === 'Звичайне' || /^(За |Суботи|Неділі)/.test(l);
+const isCycleLabel = (l: string) =>
+  l === ORDINARY || /^(За |Суботи|Неділі|Великого |Великої |На умовіння |Після умовіння |Троїцької )/.test(l);
+
+/** Службові читання дня («На освячення води», «На вечірні», «Після умовіння ніг»), а не читання самого свята. */
+const isExtraLabel = (l: string) => /^(На |Після )/.test(l);
+/**
+ * У стислому записі джерела (січень–жовтень 2026) читання великого неперехідного свята позначено як «Звичайне»:
+ * окремої мітки свята в такому записі немає.
+ */
+const feastAsOrdinary = (rec: DayRec) =>
+  rec.i.some((it) => it[0] === 2 && !it[2]) && !rec.r.some((r) => !isCycleLabel(r[0]) && !isExtraLabel(r[0]));
 
 const FIXED_FAST = ['Різдвяний піст', 'Успенський піст', 'Початок Різдвяного посту', 'Початок Успенського посту'];
 const APOSTLES_FAST = ['Апостольський піст', 'Початок Апостольського посту'];
 const WED_FRI = 'Пісний день';
+
+/** Одноденні пости за числом місяця: навечір'я Богоявлення, Усікновення глави Іоанна Предтечі, Воздвиження. */
+const isOneDayFast = (m: number, d: number) => (m === 1 && d === 5) || (m === 8 && d === 29) || (m === 9 && d === 14);
+/** Святки (від Різдва до навечір'я Богоявлення) і саме Богоявлення: посту немає й у середу та пʼятницю. */
+const isFestive = (m: number, d: number) => (m === 12 && d >= 25) || (m === 1 && (d <= 4 || d === 6));
 
 export interface YearDay {
   week: string;
@@ -101,28 +117,37 @@ export const yearDay = (dt: Date, cal: CalendarType): YearDay | null => {
   const men = oldIndex(year)[`${month}-${day}`];
   if (!men) return { week: civil.w, glas: civil.g, fast: civil.f, items: civil.i, readings: civil.r };
 
-  const items = [...civil.i.filter((it) => it[2]), ...men.i.filter((it) => !it[2])];
+  // Неперехідна пам'ять — за числом місяця, перехідна — за цивільною датою, на тому ж місці в переліку, що й у джерелі
+  // (перехідна пам'ять очолює день, лише якщо очолює його в джерелі). Велике свято завжди перше.
+  const items = men.i.filter((it) => !it[2]);
+  civil.i.forEach((it, ix) => {
+    if (it[2]) items.splice(Math.min(ix, items.length), 0, it);
+  });
+  const great = items.findIndex((it) => it[0] === 2);
+  if (great > 0) items.unshift(...items.splice(great, 1));
   // У велике свято читаються лише святкові читання: Пасхальні — за цивільною датою, Господні й Богородичні — за числом місяця.
   const paschal = civil.i.some((it) => it[0] === 2 && it[2]);
   const feast = men.i.some((it) => it[0] === 2 && !it[2]);
-  const readings = paschal
-    ? civil.r
-    : [
-        ...(feast ? [] : civil.r.filter((r) => isCycleLabel(r[0]))),
-        ...men.r.filter((r) => !isCycleLabel(r[0])),
-      ];
+  const own = men.r.filter((r) => !isCycleLabel(r[0]));
+  // Рядові читання цивільного дня; якщо за юліанським календарем це велике свято в стислому записі, рядових там немає.
+  const cycle = civil.r.filter((r) => isCycleLabel(r[0]) && !(r[0] === ORDINARY && feastAsOrdinary(civil)));
+  const readings = paschal ? civil.r : feast ? (feastAsOrdinary(men) ? men.r : own) : [...cycle, ...own];
 
-  // Піст: постійні (Різдвяний, Успенський) — за числом місяця, решта — за Пасхалією.
+  // Піст: постійні (Різдвяний, Успенський), одноденні й Святки — за числом місяця, решта — за Пасхалією.
   const wedFri = weekdayIdx(dt) === 2 || weekdayIdx(dt) === 4;
+  const plain = wedFri ? WED_FRI : '';
+  const [om, od] = civil.o;
   let fast = civil.f;
   if (FIXED_FAST.includes(men.f)) fast = men.f;
-  else if (FIXED_FAST.includes(civil.f)) {
-    const sviatky = month === 12 ? day >= 25 : month === 1 && day <= 4;
-    fast = wedFri && !sviatky ? WED_FRI : '';
+  else if (isFestive(month, day)) fast = '';
+  else if (isOneDayFast(month, day)) fast = WED_FRI;
+  else if (FIXED_FAST.includes(civil.f) || isFestive(om, od) || isOneDayFast(om, od)) {
+    // За юліанським календарем цей день — у пості, на Святках чи одноденний піст, а за новоюліанським він звичайний.
+    fast = plain;
   } else if (APOSTLES_FAST.includes(civil.f) && (month > 6 || (month === 6 && day > 28))) {
-    fast = wedFri ? WED_FRI : '';
+    fast = plain;
   }
-  return { week: civil.w, glas: civil.g, fast, items, readings: readings.length ? readings : civil.r };
+  return { week: civil.w, glas: civil.g, fast, items, readings };
 };
 
 const rankOf = (items: Item[]): 0 | 1 | 2 => items.reduce<0 | 1 | 2>((m, it) => (it[0] > m ? it[0] : m), 0);
@@ -203,6 +228,8 @@ export interface DayInfo {
   glas: string;
   /** Назва посту з календаря (порожньо, якщо посту немає). */
   fastLabel: string;
+  /** Строгий одноденний піст у велике свято (Усікновення глави Іоанна Предтечі, Воздвиження): риби не їдять. */
+  strict: boolean;
   /** Усі богослужбові читання дня, по рядку на кожне. */
   readingLines: string[];
 }
@@ -228,6 +255,7 @@ export const dayInfo = (dt: Date, cal: CalendarType, L: Lang): DayInfo => {
   const rd = pok ? POK[L] : RD[L][wi];
   void jm;
   void jd;
+  const strict = (km === 8 && kd === 29) || (km === 9 && kd === 14);
   const yd = yearDay(dt, cal);
   if (yd) {
     const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))].join('; ');
@@ -246,6 +274,7 @@ export const dayInfo = (dt: Date, cal: CalendarType, L: Lang): DayInfo => {
       week: yd.week,
       glas: yd.glas,
       fastLabel: yd.fast,
+      strict,
       readingLines: yd.readings.map(readingLine),
     };
   }
@@ -264,6 +293,7 @@ export const dayInfo = (dt: Date, cal: CalendarType, L: Lang): DayInfo => {
     week: '',
     glas: '',
     fastLabel: '',
+    strict,
     readingLines: [],
   };
 };
@@ -276,14 +306,14 @@ const readingLine = ([label, ap, ev, extra]: Reading) => {
 /** Вид посту дня для іконки: без посту, пісний, з олією, з рибою, суцільна седмиця. */
 export type FastKind = 'meat' | 'lean' | 'oil' | 'fish' | 'paska';
 
-export const fastKind = (d: Pick<DayInfo, 'isFast' | 'rank' | 'week'>): FastKind =>
+export const fastKind = (d: Pick<DayInfo, 'isFast' | 'rank' | 'week' | 'strict'>): FastKind =>
   /суцільн/i.test(d.week)
     ? 'paska'
     : !d.isFast
       ? 'meat'
-      : d.rank === 2
+      : d.rank === 2 && !d.strict
         ? 'fish'
-        : d.rank === 1
+        : d.rank >= 1
           ? 'oil'
           : 'lean';
 
