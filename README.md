@@ -101,6 +101,19 @@ src/screens/             вкладки та екрани-накладки
 (`import()` і `src/lib/lazy.ts`; поки дані вантажаться, екран показує індикатор). Для цього в `index.ts` підключено
 `@expo/metro-runtime`, а `metro.config.js` зберігає кирилицю в UTF-8 замість `\uXXXX`, що втричі зменшує файли.
 
+## Збірка Android (APK / AAB)
+
+Папки `android/` у репозиторії немає: workflow `.github/workflows/android-apk.yml` робить
+`npx expo prebuild --platform android`, потім `./gradlew assembleRelease` і окремим запуском `./gradlew bundleRelease`. Усі налаштування збірки — в `app.json`:
+
+- `expo-build-properties` — R8 (`enableProguardInReleaseBuilds`), вилучення невикористаних ресурсів
+  (`enableShrinkResourcesInReleaseBuilds`) і keep-правила R8 для expo-notifications, expo-speech, react-native-svg, async-storage;
+- `plugins/withAndroidAbiSplits.js` — збирає лише `arm64-v8a` і `armeabi-v7a`: для APK вмикає ABI splits (окремий APK на ABI), для AAB — `ndk.abiFilters`. AGP не дозволяє їх разом, тому `assemble*` і `bundle*` запускаються окремо.
+
+Артефакти запуску: `orthodox-calendar-<версія>-apk-arm64-v8a` (сучасні телефони — ставити його),
+`…-apk-armeabi-v7a` (старі 32-бітні телефони) і `…-aab` (для Google Play). Поки release-підпису немає,
+APK і AAB підписано debug-ключем із шаблону Expo: APK ставляться напряму, але для Google Play AAB треба підписати власним ключем.
+
 ## Рецензування на GitHub Pages (вхід і коментарі)
 
 На широкому екрані поряд із корпусом телефона є кнопка **«Увійти»**. Після входу можна виділити слово чи фрагмент

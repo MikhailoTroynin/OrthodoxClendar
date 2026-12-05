@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main, claude/eager-johnson-ai7wpw]
+    branches: [main, claude/loving-maxwell-nu8epu]
   workflow_dispatch:
 
 jobs:
@@ -19,11 +19,54 @@ jobs:
           distribution: temurin
           java-version: 17
       - run: npm ci
+      # ABI splits, R8 і shrinkResources налаштовуються в app.json
+      # (expo-build-properties + plugins/withAndroidAbiSplits.js).
       - run: npx expo prebuild --platform android --no-install
-      - name: Build release APK
+      # APK і AAB — окремими запусками Gradle: для APK плагін вмикає ABI splits,
+      # для AAB — ndk.abiFilters (AGP не дозволяє їх разом). Другий запуск бере
+      # JS-бандл, нативний код і R8 з першого.
+      - name: Build release APKs (one per ABI)
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon
+      - name: Build release AAB
+        working-directory: android
+        run: ./gradlew bundleRelease --no-daemon
+      - name: Collect outputs
+        id: collect
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./app.json').expo.version")
+          out=dist-android
+          mkdir -p "$out"
+          for abi in arm64-v8a armeabi-v7a; do
+            cp "android/app/build/outputs/apk/release/app-${abi}-release.apk" \
+               "$out/orthodox-calendar-${version}-${abi}.apk"
+          done
+          cp android/app/build/outputs/bundle/release/app-release.aab \
+             "$out/orthodox-calendar-${version}.aab"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Android build ${version}"
+            echo
+            echo "| Файл | Розмір |"
+            echo "|---|---:|"
+            for f in "$out"/*; do
+              awk -v n="$(basename "$f")" -v b="$(stat -c %s "$f")" 'BEGIN { printf "| %s | %.1f MB |\n", n, b / 1048576 }'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+          ls -la "$out"
       - uses: actions/upload-artifact@v6
         with:
-          name: orthodox-calendar-apk
-          path: android/app/build/outputs/apk/release/*.apk
+          name: orthodox-calendar-${{ steps.collect.outputs.version }}-apk-arm64-v8a
+          path: dist-android/*-arm64-v8a.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: orthodox-calendar-${{ steps.collect.outputs.version }}-apk-armeabi-v7a
+          path: dist-android/*-armeabi-v7a.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: orthodox-calendar-${{ steps.collect.outputs.version }}-aab
+          path: dist-android/*.aab
+          if-no-files-found: error
