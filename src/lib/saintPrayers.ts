@@ -1,7 +1,7 @@
 // Молитви з молитвослова, пов'язані з пам'яттю дня: акафісти, канони, молитви й тропарі святим, святам та іконам.
 // Зв'язок шукаємо за іменами: значущі слова з назви молитви мають стояти поруч у записі календаря
 // (з точністю до відмінкового закінчення), а сан святого (свт., мч., прп. …), якщо його названо в молитві, має збігатися.
-import { MB } from '../data/prayers';
+import { prayersL } from './lazy';
 
 export interface DayPrayer {
   /** Розділ і молитва в MB (як у маршруті { t: 'read', s, j }). */
@@ -229,8 +229,11 @@ const EXTRA: [RegExp, RegExp][] = [
 ];
 
 let INDEX: { p: DayPrayer; k: Key }[] | null = null;
+/** Покажчик молитов; null, поки молитвослов не завантажено (він вантажиться окремо від першого екрана). */
 const index = () => {
   if (!INDEX) {
+    const MB = prayersL()?.MB;
+    if (!MB) return null;
     INDEX = [];
     MB.forEach((sec, s) => {
       if (!SECS.has(s) && !SECS_TO.has(s)) return;
@@ -268,10 +271,12 @@ const matches = (k: Key, ts: Tok[]): boolean => {
 };
 
 const cache = new Map<string, DayPrayer[]>();
-/** Молитви, пов'язані з одним записом пам'яті дня (порожньо, якщо таких немає). */
+/** Молитви, пов'язані з одним записом пам'яті дня (порожньо, якщо таких немає або молитвослов ще не завантажено). */
 export const prayersFor = (text: string): DayPrayer[] => {
   const hit = cache.get(text);
   if (hit) return hit;
+  const ix = index();
+  if (!ix) return [];
   const ts = toks(text);
   const th = theotokosOf(text);
   const council = /Собор/.test(text);
@@ -279,12 +284,12 @@ export const prayersFor = (text: string): DayPrayer[] => {
   const icon = th && /ікон/i.test(text);
   // Багато днів ікон записано лише назвою («Охтирська (1739)», «Благодатне Небо»), без слів «Ікона Божої Матері».
   const bareIcon = !th && !ts.some((t) => t.rank) && !/Собор|святих|мучен|мощей|преподоб/i.test(text);
-  const out = index()
+  const out = ix
     .filter(({ k }) => (k.theotokos === th || (bareIcon && k.theotokos && k.icon)) && (!icon || k.icon) && (!k.council || council) && matches(k, ts))
     .map(({ p }) => p);
   for (const [title, entry] of EXTRA) {
     if (!entry.test(text)) continue;
-    for (const { p } of index()) if (title.test(p.u) && !out.some((o) => o.s === p.s && o.j === p.j)) out.push(p);
+    for (const { p } of ix) if (title.test(p.u) && !out.some((o) => o.s === p.s && o.j === p.j)) out.push(p);
   }
   cache.set(text, out);
   return out;

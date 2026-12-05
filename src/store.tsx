@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler } from 'react-native';
+import { AppState, BackHandler } from 'react-native';
 import { CalendarType, Lang } from './data/calendar';
 import type { Book } from './data/prayers';
 import { BM_VERSION, migrateMarks } from './data/markMigrate';
@@ -152,14 +152,14 @@ export function StoreProvider({ children, onReady }: { children: React.ReactNode
   const loaded = useRef(false);
   const [tab, setTab] = useState<Tab>('today');
   const [ov, setOv] = useState<Overlay[]>([]);
-  const today = useMemo(() => new Date(), []);
+  const [today, setToday] = useState(() => new Date());
   const [date, setDateState] = useState<Date>(today);
   const [calView, setCalView] = useState<CalView>('month');
   const [q, setQ] = useState('');
 
   useEffect(() => {
     // Перший екран чекає лише на налаштування й календар поточного року; решта даних — за потреби.
-    const year = loadYears([today.getFullYear()]).catch((e) => console.warn('Не вдалося завантажити календар', e));
+    const year = loadYears([new Date().getFullYear()]).catch((e) => console.warn('Не вдалося завантажити календар', e));
     Promise.all([loadJSON<Persisted & { date?: string }>(), year])
       .then(([v]) => {
         // Англійських текстів поки немає, тож мова завжди українська (навіть якщо раніше збережено «en»).
@@ -173,7 +173,39 @@ export function StoreProvider({ children, onReady }: { children: React.ReactNode
         onReady?.();
         loadYears().catch(() => {});
       });
-  }, [onReady, today]);
+  }, [onReady]);
+
+  // Застосунок, залишений відкритим на ніч, переходить на новий день: опівночі й після повернення з фону.
+  // Якщо було відкрито «сьогодні», відкритим лишається сьогоднішній день.
+  const todayRef = useRef(today);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const arm = () => {
+      clearTimeout(timer);
+      const now = new Date();
+      const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 2);
+      timer = setTimeout(check, next.getTime() - now.getTime());
+    };
+    const check = () => {
+      const now = new Date();
+      const old = todayRef.current;
+      if (toKey(now) !== toKey(old)) {
+        todayRef.current = now;
+        setToday(now);
+        setDateState((d) => (toKey(d) === toKey(old) ? now : d));
+        if (now.getFullYear() !== old.getFullYear()) loadYears([now.getFullYear()]).catch(() => {});
+      }
+      arm();
+    };
+    arm();
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') check();
+    });
+    return () => {
+      clearTimeout(timer);
+      sub.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (loaded.current) saveJSON(saved);
@@ -182,6 +214,7 @@ export function StoreProvider({ children, onReady }: { children: React.ReactNode
   // Нагадування плануються наперед на кілька днів: оновлюємо їх під час запуску і після змін налаштувань.
   const pomN = saved.pom.h.length + saved.pom.r.length;
   const [ready, setReady] = useState(false);
+  const todayKey = toKey(today);
   useEffect(() => {
     if (!ready || !NATIVE) return;
     const h = setTimeout(
@@ -189,7 +222,7 @@ export function StoreProvider({ children, onReady }: { children: React.ReactNode
       400,
     );
     return () => clearTimeout(h);
-  }, [ready, saved.rm, saved.cal, saved.lang, pomN, saved.ang]);
+  }, [ready, saved.rm, saved.cal, saved.lang, pomN, saved.ang, todayKey]);
 
   const set = useCallback((patch: Partial<Persisted>) => setSaved((s) => ({ ...s, ...patch })), []);
   const push = useCallback((o: Overlay) => setOv((s) => [...s, o]), []);
