@@ -22,11 +22,15 @@ jobs:
       # ABI splits, R8 і shrinkResources налаштовуються в app.json
       # (expo-build-properties + plugins/withAndroidAbiSplits.js).
       - run: npx expo prebuild --platform android --no-install
-      # Одним запуском Gradle: спільні кроки (JS-бандл Hermes, нативний код, R8)
-      # виконуються один раз і для APK, і для AAB.
-      - name: Build release APKs (per ABI) and AAB
+      # APK і AAB — окремими запусками Gradle: для APK плагін вмикає ABI splits,
+      # для AAB — ndk.abiFilters (AGP не дозволяє їх разом). Другий запуск бере
+      # JS-бандл, нативний код і R8 з першого.
+      - name: Build release APKs (one per ABI)
         working-directory: android
-        run: ./gradlew assembleRelease bundleRelease --no-daemon
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Build release AAB
+        working-directory: android
+        run: ./gradlew bundleRelease --no-daemon
       - name: Collect outputs
         id: collect
         run: |
