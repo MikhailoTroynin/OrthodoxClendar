@@ -12,6 +12,7 @@
       "backgroundColor": "#f6f1ea"
     },
     "newArchEnabled": true,
+    "jsEngine": "hermes",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "ua.orthodoxcalendar.app"
@@ -32,6 +33,16 @@
         {
           "icon": "./assets/icons/notification-icon.png",
           "color": "#a8772e"
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableProguardInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "extraProguardRules": "# expo-notifications: заплановані сповіщення зберігаються через Java-серіалізацію\n# (Base64Serialization → SharedPreferences). Імена класів і серіалізовані поля\n# мають лишатися незмінними, інакше після оновлення старі нагадування не прочитаються.\n-keep class expo.modules.notifications.** { *; }\n-keepclassmembers class * implements java.io.Serializable {\n    static final long serialVersionUID;\n    private static final java.io.ObjectStreamField[] serialPersistentFields;\n    private void writeObject(java.io.ObjectOutputStream);\n    private void readObject(java.io.ObjectInputStream);\n    java.lang.Object writeReplace();\n    java.lang.Object readResolve();\n}\n# expo-speech\n-keep class expo.modules.speech.** { *; }\n# react-native-svg (дублює consumer-правило бібліотеки — про всяк випадок)\n-keep public class com.horcrux.svg.** { *; }\n# @react-native-async-storage/async-storage (власних consumer-правил не має)\n-keep class com.reactnativecommunity.asyncstorage.** { *; }"
+          }
         }
       ]
     ],
