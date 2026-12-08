@@ -18,7 +18,7 @@
       "bundleIdentifier": "ua.orthodoxcalendar.app"
     },
     "android": {
-      "package": "ua.orthodoxcalendar.app",
+      "package": "ua.kyivizvod.molytovnyk",
       "adaptiveIcon": {
         "foregroundImage": "./assets/icons/adaptive-icon.png",
         "backgroundImage": "./assets/icons/adaptive-icon-background.png",
