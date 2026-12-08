@@ -7,12 +7,12 @@
 
 | Поле | Значення |
 |------|----------|
-| Назва застосунку (≤ 30) | `texts/uk-UA/title.txt` — **Православний календар** |
+| Назва застосунку (≤ 30) | `texts/uk-UA/title.txt` — **Молитовник Київський ізвод** |
 | Короткий опис (≤ 80) | `texts/uk-UA/short_description.txt` |
 | Повний опис (≤ 4000) | `texts/uk-UA/full_description.txt` |
 | Мова за замовчуванням | **Українська – uk-UA** |
 | Переклад (необов’язково) | English (United States) – en-US: тексти в `texts/en-US/`, скріншоти в папках `en/` |
-| Пакет | `ua.orthodoxcalendar.app` |
+| Пакет | `ua.kyivizvod.molytovnyk` |
 
 ## 2. Категорія й теги (Store settings)
 

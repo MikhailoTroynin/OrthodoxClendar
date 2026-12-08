@@ -5,7 +5,7 @@ const NM = path.resolve(__dirname, '../../../node_modules/@expo-google-fonts');
 const ICON = path.resolve(__dirname, '../../../assets/icons/icon.svg');
 const svg = fs.readFileSync(ICON, 'utf8');
 const T = {
-  uk: ['Православний календар', 'Пам’ять святих і пости ·<br>Молитвослов · Святе&nbsp;Письмо'],
+  uk: ['Молитовник Київський ізвод', 'Пам’ять святих і пости ·<br>Молитвослов · Святе&nbsp;Письмо'],
   en: ['Orthodox Calendar', 'Saints and fasts · Prayer book · Holy Scripture'],
 };
 const html = ([h, s]) => `<!doctype html><html><head><meta charset="utf-8"><style>
